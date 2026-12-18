@@ -394,7 +394,7 @@ npm run deploy
 
 專案規則 SSoT＝[`01-CLAUDE.md`](01-CLAUDE.md)（AI agent 起手必讀）；歷史計畫文件在 `docs/plans/`（記錄用，不反映現況）。
 
-> **Last verified: 2026-11-06**（07-ALL-IN-ONE cycle；本檔通過 D36 Handover Parity 六項檢查——guard 鎖定於 `tests/guards/framework.test.ts`）
+> **Last verified: 2026-12-18**（07-ALL-IN-ONE cycle；本檔通過 D36 Handover Parity 六項檢查——guard 鎖定於 `tests/guards/framework.test.ts`）
 
 ## License
 

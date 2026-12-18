@@ -85,18 +85,4 @@ Absolute rules:
 - cron 偵測/警報邏輯改動必附測試（`tests/`）；D1 schema 變更同步 `src/db.sql`（冪等）。
 - 部署前跑 `scripts/portability-smoke.sh`；fresh-clone 重建用 `scripts/bootstrap.sh`。
 
-## Dev Brain (Development Experience Database)
-
-You have access to the `dev-brain` MCP server — a shared knowledge base of development experiences.
-
-**Mandatory behaviors:**
-
-1. **When you encounter a bug, error, or performance issue:** Call `search_experience` with a description of the problem BEFORE attempting to fix it. Learn from past solutions.
-
-2. **After you successfully solve a non-trivial problem:** Call `record_experience` to save what you learned. Include a clear problem description, the solution, relevant tags, and context.
-
-3. **Tags should be lowercase and specific:** e.g., `["bugfix", "python", "flask"]`, `["perf", "sql", "postgresql"]`, `["refactor", "react"]`
-
-4. **Language: 中文（語言一致性鐵則）.** problem/solution/context 與 getkm 的 query 一律用**中文**（技術名詞保留英文原文）。實測（2026-11-22）：本庫 embedding（bge-small-en-v1.5）下，查詢與文件同語言相似度 0.81-0.87，跨語言查詢穩定最差（-0.03~-0.12）；既有 3,900+ 筆皆為中文，混寫英文會讓新舊記錄互相召回不到。
-
-**When in doubt, record it.** It is better to have too many experiences than to lose institutional knowledge.
+> **Dev Brain**（`dev-brain` MCP）：遇到 bug／效能問題、解掉非平凡問題前後的 `getkm`／`putkm` 規範在全域 `~/.claude/CLAUDE.md`「Dev Brain」段，本檔不重複（rules/17 §8；本檔舊段的工具名 search_experience／record_experience 已不存在）。
