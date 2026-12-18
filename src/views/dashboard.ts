@@ -173,11 +173,19 @@ const CfMetricLine = (row: CfMetricRowData, plan: CfPlanId) => {
 };
 
 /** Account card: collapsed face = header + topMetric (the highest quota
- *  ratio line) + amber chip (N 項 ≥60%); native <details> expands to all
- *  metric lines + the htmx on-demand resource detail fragment. The face
- *  metric duplicates inside <details> on purpose — the face never moves,
- *  the details section is the complete registry view. */
-const CfAccountCard = (card: CfAccountCardData) => html`
+ *  ratio line) + an extra R2 line when R2 storage >4 GiB + amber chip
+ *  (N 項 ≥60%); native <details> expands to all metric lines + the htmx
+ *  on-demand resource detail fragment. R2 stays unranked — the extra line
+ *  is display-only and never takes over the face's topMetric slot.
+ *  The face metric duplicates inside <details> on purpose — the face never
+ *  moves, the details section is the complete registry view. */
+const CfAccountCard = (card: CfAccountCardData) => {
+  const faceMetric = card.topMetric ?? card.metrics[0];
+  const extraR2 =
+    card.faceR2Metric && card.faceR2Metric !== faceMetric
+      ? CfMetricLine(card.faceR2Metric, card.plan)
+      : '';
+  return html`
 <div class="cf-account-card">
   <div class="cf-account-header">
     <h3>${card.label}</h3>
@@ -186,7 +194,8 @@ const CfAccountCard = (card: CfAccountCardData) => html`
       <span class="cf-plan-badge">${card.plan}</span>
     </div>
   </div>
-  ${CfMetricLine(card.topMetric ?? card.metrics[0], card.plan)}
+  ${CfMetricLine(faceMetric, card.plan)}
+  ${extraR2}
   <details class="cf-expand">
     <summary>全部指標與資源明細</summary>
     ${card.metrics.map((row) => CfMetricLine(row, card.plan))}
@@ -203,6 +212,7 @@ const CfAccountCard = (card: CfAccountCardData) => html`
   </details>
 </div>
 `;
+};
 
 /** The CF 用量 tab pane. Public by design — renders labels and numbers only,
  *  never account ids (empty state points operators at /admin for setup). */

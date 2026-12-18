@@ -42,6 +42,12 @@ const CRITICAL_THRESHOLD = 0.8;
  *  linear projection is meaningless (first-poll divide-by-nearly-zero). */
 const PROJECTION_MIN_ELAPSED_SECONDS = 1800;
 
+/** R2 storage above 4 GiB gets an extra line on the collapsed account card
+ *  (operator ask 2026-12-18). Binary GiB matches the 10 GiB quota below and
+ *  fmtBytes' units. Display-only: R2 stays unranked, never counts into the
+ *  amber chip, and never changes card order. */
+export const R2_FACE_THRESHOLD_BYTES = 4 * 1024 ** 3;
+
 export type CfPlanId = 'free' | 'paid';
 export type MetricKind = 'counter' | 'gauge';
 
@@ -261,6 +267,10 @@ export interface CfAccountCardData {
    *  the strict > never beats the initial 0) — the view falls back to the
    *  first row. */
   topMetric?: CfMetricRowData;
+  /** R2 storage row strictly above R2_FACE_THRESHOLD_BYTES — an extra
+   *  collapsed-face line beside topMetric; undefined at/below the
+   *  threshold. Still unranked (see topMetric). */
+  faceR2Metric?: CfMetricRowData;
   /** Highest ratio across the account's rankable metrics (0 when none have
    *  quotas; R2 storage never contributes). */
   maxRatio: number;
@@ -326,6 +336,9 @@ export async function getTodayCfUsage(db: D1Database): Promise<CfUsageData> {
   }
   for (const card of accounts) {
     card.metrics.sort((a, b) => order.indexOf(a.metric) - order.indexOf(b.metric));
+    card.faceR2Metric = card.metrics.find(
+      (row) => row.metric === 'r2_storage_bytes' && row.value > R2_FACE_THRESHOLD_BYTES
+    );
     for (const row of card.metrics) {
       const def = METRICS[row.metric];
       const quota = quotaFor(row.metric, card.plan);

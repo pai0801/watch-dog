@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { SELF } from 'cloudflare:test';
 import { resetResourceCaches } from '../src/services/cfResources';
+import { R2_FACE_THRESHOLD_BYTES } from '../src/services/cfUsage';
 import { network } from './network';
 import {
   cfD1ListUrl,
@@ -317,7 +318,7 @@ describe('homepage card sorting + collapsed face (Task 7)', () => {
     expect(html.indexOf('High Use')).toBeLessThan(html.indexOf('Low Use'));
   });
 
-  it('R2 storage never drives ranking: no float-up, no face takeover, no amber-chip count', async () => {
+  it('R2 >4 GiB adds a second face line but never drives ranking or chips', async () => {
     await seedCfAccount({ label: 'R2 Heavy' });
     await seedUsage(TEST_CF.accountId, 'd1_rows_read', 500_000); // 10% — its rankable top
     await seedUsage(TEST_CF.accountId, 'r2_storage_bytes', 9_600_000_000); // 89% of 10 GiB — unranked
@@ -329,13 +330,45 @@ describe('homepage card sorting + collapsed face (Task 7)', () => {
     // card order follows rankable ratios only (30% > 10%) — the 89% gauge
     // must not float R2 Heavy above D1 Real
     expect(html.indexOf('D1 Real')).toBeLessThan(html.indexOf('R2 Heavy'));
-    // R2 Heavy's collapsed face shows its D1 line; R2 storage only appears
-    // later inside <details> (R2 Heavy sorts last, so the slice is its card)
+    // R2 Heavy sorts last, so this slice is its card; the collapsed face now
+    // carries the rankable D1 line plus the extra R2 line
     const card = html.slice(html.indexOf('R2 Heavy'));
-    expect(card.indexOf('D1 rows 讀取')).toBeGreaterThanOrEqual(0);
-    expect(card.indexOf('D1 rows 讀取')).toBeLessThan(card.indexOf('R2 儲存量'));
+    const detailsAt = card.indexOf('<details');
+    expect(detailsAt).toBeGreaterThan(0);
+    const face = card.slice(0, detailsAt);
+    expect(face).toContain('D1 rows 讀取');
+    expect(face).toContain('R2 儲存量');
+    // D1 stays the topMetric; R2 is the added second line, only once
+    expect(face.indexOf('D1 rows 讀取')).toBeLessThan(face.indexOf('R2 儲存量'));
+    expect(face.match(/cf-metric-name">R2 儲存量/g) ?? []).toHaveLength(1);
+    // and it still appears in the full registry view inside <details>
+    expect(card.slice(detailsAt)).toContain('R2 儲存量');
     // the 89% R2 row does not count into any ≥60% amber chip
     expect(html).not.toContain('項 ≥60%');
+  });
+
+  it('R2-only account renders its R2 face line exactly once (no fallback duplicate)', async () => {
+    await seedCfAccount({ label: 'R2 Only' });
+    await seedUsage(TEST_CF.accountId, 'r2_storage_bytes', R2_FACE_THRESHOLD_BYTES + 1);
+
+    const html = await (await SELF.fetch('http://localhost/')).text();
+    const card = html.slice(html.indexOf('R2 Only'));
+    const detailsAt = card.indexOf('<details');
+    const face = card.slice(0, detailsAt);
+    expect(face.match(/cf-metric-name">R2 儲存量/g) ?? []).toHaveLength(1);
+  });
+
+  it('R2 at or below 4 GiB stays out of the collapsed face (details only)', async () => {
+    await seedCfAccount({ label: 'Small R2' });
+    await seedUsage(TEST_CF.accountId, 'd1_rows_read', 500_000); // rankable top
+    await seedUsage(TEST_CF.accountId, 'r2_storage_bytes', R2_FACE_THRESHOLD_BYTES); // exactly 4 GiB: not >
+
+    const html = await (await SELF.fetch('http://localhost/')).text();
+    const card = html.slice(html.indexOf('Small R2'));
+    const detailsAt = card.indexOf('<details');
+    expect(detailsAt).toBeGreaterThan(0);
+    expect(card.slice(0, detailsAt)).not.toContain('R2 儲存量');
+    expect(card.slice(detailsAt)).toContain('R2 儲存量');
   });
 
   it('face shows the warn chip and the details/fragment wiring', async () => {
