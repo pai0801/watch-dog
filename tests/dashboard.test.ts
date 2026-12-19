@@ -393,3 +393,50 @@ describe('homepage card sorting + collapsed face (Task 7)', () => {
     );
   });
 });
+
+describe('paid accounts are compared with the free quota', () => {
+  it('shows the free-baseline bar, pct, chip and a note that it is not the paid quota', async () => {
+    await seedCfAccount({ label: 'Paid Co', plan: 'paid' });
+    await seedUsage(TEST_CF.accountId, 'd1_rows_written', 65_000);
+
+    const html = await (await SELF.fetch('http://localhost/')).text();
+    expect(html).toContain('付費帳號：進度條與 % 以 free 額度為比較基準，非付費方案實際額度。');
+    expect(html).toContain('/ 100,000 free 額度（付費帳號比較基準）');
+    expect(html).toContain('class="cf-bar-fill cf-warn"');
+    expect(html).toContain('65%');
+    expect(html).toContain('1 項 ≥60%');
+    expect(html).toContain('全部指標與資源明細');
+  });
+
+  it('ranks paid cards by free-relative ratio and caps the bar at 100% when over', async () => {
+    await seedCfAccount({ account_id: TEST_CF.accountIdB, api_token: TEST_CF.tokenB, label: 'Paid Low', plan: 'paid' });
+    await seedUsage(TEST_CF.accountIdB, 'd1_rows_written', 30_000); // 30% of free
+    await seedCfAccount({ label: 'Paid High', plan: 'paid' });
+    await seedUsage(TEST_CF.accountId, 'd1_rows_written', 150_000); // 150% of free
+
+    const html = await (await SELF.fetch('http://localhost/')).text();
+    expect(html.indexOf('Paid High')).toBeLessThan(html.indexOf('Paid Low'));
+    expect(html).toContain('150%');
+    expect(html).toContain('width: 100%');
+    expect(html).toContain('class="cf-bar-fill cf-danger"');
+  });
+
+  it('keeps record-only metrics bar-free on paid accounts', async () => {
+    await seedCfAccount({ label: 'Paid Errors', plan: 'paid' });
+    await seedUsage(TEST_CF.accountId, 'workers_errors', 5);
+
+    const html = await (await SELF.fetch('http://localhost/')).text();
+    expect(html).toContain('Workers 錯誤');
+    expect(html).not.toContain('class="cf-bar');
+    expect(html).not.toContain('項 ≥60%');
+  });
+
+  it('leaves free-account tooltips unchanged (no paid-baseline wording)', async () => {
+    await seedCfAccount();
+    await seedUsage(TEST_CF.accountId, 'd1_rows_written', 65_000);
+
+    const html = await (await SELF.fetch('http://localhost/')).text();
+    expect(html).toContain('65,000 / 100,000 配額');
+    expect(html).not.toContain('free 額度（付費帳號比較基準）');
+  });
+});

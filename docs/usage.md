@@ -75,14 +75,14 @@ Token 交接給客戶端專案時走該專案的 secrets 管理管道（如各 r
 ### CF 用量標籤（2026-09-11 起）
 全 CF 帳號的配額監控（9/7 log cleanup、9/11 countRecentErrors 兩次 D1 額度事故的事後 500 → 事前預警）：
 - **輪詢節奏**：既有每分鐘 cron 在 handler 內閘控（`% 1800 < 60`，與每小時 cleanup 同機制）——**零新增 cron trigger**，每 30 分鐘輪詢一次全部啟用帳號；每支 token 一支 GraphQL 查詢（五個 dataset 合併），互為並行
-- **監控指標（9 項/帳號）**：D1 rows 讀/寫、Workers 請求/錯誤、KV 操作、KV 儲存 bytes/keys、R2 儲存 bytes/物件數；免費額度查 `METRICS` registry（paid plan 對映預留）
+- **監控指標（11 項/帳號）**：D1 rows 讀/寫、Workers 請求/錯誤、KV 寫入/讀取/操作總計、KV 儲存 bytes/keys、R2 儲存 bytes/物件數；免費額度查 `METRICS` registry（paid plan 對映預留）
 - **警示語義**：已用 ≥60% → 警告（Slack）；≥80% → 危險（Slack＋**email**）；counter 類依燃燒速率**預估今日超額** → 警告（含預估觸頂時間，額度 UTC 00:00＝台北 08:00 重置）。日內只升不降、每指標每級恰一次；**無 recovery 告警**（額度重置非事件）
 - **▶ 立即輪詢**：手動觸發一次，回 `polled/recorded/alerts/failures` 摘要——**onboarding 逐帳號驗 token 的工具**
 - **新增帳號**：Account ID（32 hex）＋Label＋API Token＋Plan。Token 到各帳號 dash.cloudflare.com → My Profile → API Tokens → Create Custom Token，**僅 Account→Analytics: Read、單帳號 scope**；遮罩顯示、留空=保留（同 Slack/Email token 合約）
 - **自我監控**：token 失效/網路錯只在「ok→fail 轉換」時寄一則 Slack 自我警告（死 token 不會洗版）；全部帳號同時失敗才寄信
 - **成本紀律**：監控自身用量 ≈80 rows read + ≈80 rows written /poll（48 polls/day ≈ 0.08% 讀 / 3.8% 寫額度）——監控自己在 host 帳號的 `d1_rows_read/written` 曲線上是特徵不是 bug
 - **首頁雙 Tab（2026-09-11 起）**：公開首頁 `/` 以 tab 切換「服務狀態／CF 用量」——用量卡＝Label＋plan 徽章＋各指標值＋配額進度條（<60% 藍／≥60% 琥珀／≥80% 紅；投影超額＝45° 條紋＋⚠，tooltip 帶預估收盤值）；**永不顯示 32-hex Account ID**（SQL 即不選取）；tab 存 URL hash（`#status`/`#cf`）可深連結、30 秒自動刷新後停留原 tab。`/admin` CF tab 職責不變（帳號管理＋立即輪詢＋快照表）
-- **帳號卡排序＋折疊＋明細展開（2026-09-12 起）**：卡片依「最緊指標」（最高配額比例）降序排列；折疊面顯示該最緊指標＋**R2 儲存量 >4 GiB 時額外一列 R2 用量**（2026-12-18 起；R2 仍不參與排序、不計入 chip）＋`N 項 ≥60%` 琥珀 chip；點開「全部指標與資源明細」顯示 9 指標全列＋**逐資源明細**（Workers/Pages 專案名、D1 database/KV namespace/R2 bucket 名稱與用量——明細為展開時即時查詢，per-isolate 5 分鐘快取；D1/KV 名稱由每日 REST 解析，未解析顯示短 id）。展開期間 30 秒自動刷新暫停（收合後恢復）。**對外 API**：`GET /api/cf-usage`（Bearer `CF_USAGE_API_TOKEN`，見 README「CF 用量 API」）供其它專案的 Claude Code 取用量做分析。
+- **帳號卡排序＋折疊＋明細展開（2026-09-12 起）**：卡片依「最緊指標」（最高配額比例）降序排列；折疊面顯示該最緊指標＋**R2 儲存量 >4 GiB 時額外一列 R2 用量**（2026-12-18 起；R2 仍不參與排序、不計入 chip）＋`N 項 ≥60%` 琥珀 chip；點開「全部指標與資源明細」顯示 11 指標全列＋**逐資源明細**（Workers/Pages 專案名、D1 database/KV namespace/R2 bucket 名稱與用量——明細為展開時即時查詢，per-isolate 5 分鐘快取；D1/KV 名稱由每日 REST 解析，未解析顯示短 id）。**付費帳號比較基準（2026-12-19 起）**：paid 方案尚無專屬配額表，前台同樣以 free 額度顯示進度條／百分比／卡片排序，卡片註明「非付費方案實際額度」；此比較僅供顯示，警報仍走 `quotaFor`（paid 目前為 record-only，不發 Slack/email），`/api/cf-usage` 的 quota/pct 也維持原合約。展開期間 30 秒自動刷新暫停（收合後恢復）。**對外 API**：`GET /api/cf-usage`（Bearer `CF_USAGE_API_TOKEN`，見 README「CF 用量 API」）供其它專案的 Claude Code 取用量做分析。
 
 ## Zero Trust（Cloudflare Access）前置規劃
 

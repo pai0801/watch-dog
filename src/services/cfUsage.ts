@@ -167,11 +167,22 @@ export const METRICS: Readonly<Record<string, MetricDef>> = {
 };
 
 /** Quota for a metric on a plan — 0 = record-only (no quota). Single
- *  derivation shared by the poller thresholds, the admin snapshot table,
- *  and the homepage CF pane (one implementation rule). */
+ *  derivation shared by the poller thresholds and the usage API.
+ *  The homepage uses displayQuotaFor instead so paid accounts can compare
+ *  against the free baseline without changing alert semantics. */
 export function quotaFor(metric: string, plan: CfPlanId): number {
   const def = METRICS[metric];
   return def ? (def.quotas[plan] ?? 0) : 0;
+}
+
+/** Display-only comparison quota. Paid plans have no quota table yet —
+ *  fall back to the free allowance so the public pane still shows a bar,
+ *  a percentage and a rank for them (operator ask 2026-12-19). NEVER use
+ *  this for alerting: the poller calls quotaFor, so paid accounts do not
+ *  gain Slack/email alerts from a free-baseline comparison. Once paid
+ *  quotas are registered, quotaFor(metric, 'paid') wins automatically. */
+export function displayQuotaFor(metric: string, plan: CfPlanId): number {
+  return quotaFor(metric, plan) || quotaFor(metric, 'free');
 }
 
 // ===== Pure helpers (unit-tested directly) =====
@@ -304,7 +315,8 @@ export interface CfUsageRow {
 
 /** Today's per-account usage: query, group flat rows into cards, derive the
  *  collapsed-face fields (topMetric/maxRatio/warnCount), sort by maxRatio
- *  desc (label asc). account_id never selected — public surface. */
+ *  desc (label asc). account_id never selected — public surface. Paid cards
+ *  rank on the free baseline (displayQuotaFor); alerting stays on quotaFor. */
 export async function getTodayCfUsage(db: D1Database): Promise<CfUsageData> {
   const usage = await db
     .prepare(
@@ -341,7 +353,7 @@ export async function getTodayCfUsage(db: D1Database): Promise<CfUsageData> {
     );
     for (const row of card.metrics) {
       const def = METRICS[row.metric];
-      const quota = quotaFor(row.metric, card.plan);
+      const quota = displayQuotaFor(row.metric, card.plan);
       // unranked metrics (R2 storage) display in details but never rank
       if (quota <= 0 || def?.unranked) continue;
       // Forecast-aware severity (operator ask 2026-09-14): an early-day

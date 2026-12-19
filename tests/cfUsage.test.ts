@@ -5,7 +5,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { buildAccountQuery, classifyMetric, pollCfUsage } from '../src/services/cfUsage';
+import { buildAccountQuery, classifyMetric, displayQuotaFor, pollCfUsage, quotaFor } from '../src/services/cfUsage';
 import { network } from './network';
 import {
   CF_TEST_NOW,
@@ -194,6 +194,25 @@ describe('classifyMetric', () => {
 
   it('zero usage never projects (divide-by-zero guard)', () => {
     expect(classifyMetric('counter', 0, 5_000_000, 43_200).projected).toBeNull();
+  });
+});
+
+describe('displayQuotaFor — paid free-tier comparison (display only)', () => {
+  it('falls back to the free allowance for paid accounts', () => {
+    expect(displayQuotaFor('d1_rows_read', 'free')).toBe(5_000_000);
+    expect(displayQuotaFor('d1_rows_read', 'paid')).toBe(5_000_000);
+    expect(displayQuotaFor('kv_storage_bytes', 'paid')).toBe(1_073_741_824);
+  });
+
+  it('leaves record-only and unknown metrics without a baseline', () => {
+    expect(displayQuotaFor('workers_errors', 'free')).toBe(0);
+    expect(displayQuotaFor('workers_errors', 'paid')).toBe(0);
+    expect(displayQuotaFor('not-a-metric', 'paid')).toBe(0);
+  });
+
+  it('never feeds the alerting path: paid quotaFor stays 0', () => {
+    expect(quotaFor('d1_rows_written', 'paid')).toBe(0);
+    expect(classifyMetric('counter', 90_000, quotaFor('d1_rows_written', 'paid'), 43_200).level).toBe(0);
   });
 });
 

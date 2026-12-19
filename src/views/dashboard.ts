@@ -3,7 +3,7 @@
 
 import { html } from 'hono/html';
 import type { Check, Project } from '../types';
-import { METRICS, quotaFor } from '../services/cfUsage';
+import { METRICS, displayQuotaFor } from '../services/cfUsage';
 import type { CfAccountCardData, CfMetricRowData, CfPlanId, CfUsageData } from '../services/cfUsage';
 import { fmtMetricValue } from '../lib/format';
 
@@ -129,15 +129,19 @@ export const ProjectGrid = (projectsWithChecks: Array<Parameters<typeof ProjectC
  *  surfaces via the 45° stripes + ⚠ flag with the EOD value in the tooltip. */
 const CfMetricLine = (row: CfMetricRowData, plan: CfPlanId) => {
   const def = METRICS[row.metric];
-  const quota = quotaFor(row.metric, plan);
+  const quota = displayQuotaFor(row.metric, plan);
   const name = def ? def.label : row.metric;
+  // Paid plans have no quota table — the free allowance is a comparison
+  // baseline, not their actual quota. Say so in every place a number looks
+  // like an allowance (tooltip, projection tooltip, card-level note).
+  const quotaLabel = plan === 'paid' ? 'free 額度（付費帳號比較基準）' : '配額';
   const projectedOver = row.projected_eod !== null && quota > 0 && row.projected_eod > quota;
   const projTitle = projectedOver
-    ? `預估今日收盤 ${fmtMetricValue(row.metric, row.projected_eod ?? 0)} — 超過配額 ${fmtMetricValue(row.metric, quota)}`
+    ? `預估今日收盤 ${fmtMetricValue(row.metric, row.projected_eod ?? 0)} — 超過${quotaLabel} ${fmtMetricValue(row.metric, quota)}`
     : '';
   const title =
     quota > 0
-      ? `${name}: ${fmtMetricValue(row.metric, row.value)} / ${fmtMetricValue(row.metric, quota)} 配額${projectedOver ? ` — ${projTitle}` : ''}`
+      ? `${name}: ${fmtMetricValue(row.metric, row.value)} / ${fmtMetricValue(row.metric, quota)} ${quotaLabel}${projectedOver ? ` — ${projTitle}` : ''}`
       : `${name}: ${fmtMetricValue(row.metric, row.value)}`;
 
   if (quota <= 0) {
@@ -194,6 +198,9 @@ const CfAccountCard = (card: CfAccountCardData) => {
       <span class="cf-plan-badge">${card.plan}</span>
     </div>
   </div>
+  ${card.plan === 'paid'
+    ? html`<p class="cf-detail-meta">付費帳號：進度條與 % 以 free 額度為比較基準，非付費方案實際額度。</p>`
+    : ''}
   ${CfMetricLine(faceMetric, card.plan)}
   ${extraR2}
   <details class="cf-expand">
