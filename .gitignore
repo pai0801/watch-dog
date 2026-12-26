@@ -32,6 +32,8 @@ lerna-debug.log*
 
 # misc
 .DS_Store
+# pi agent 本機 session 狀態（subagents schedules 等；機器本地，2026-12-26 補）
+.pi/
 # 本地 token 清單（scripts/enroll.sh 寫入；值 [NEVER] 進 committed 檔）
 docs/tokens.local.md
 # fleet sent-log 個人鏡像（docs/99-llm-task-web-* 同型；global pattern 只蓋 docs/ 直下——2026-09-10 補）
