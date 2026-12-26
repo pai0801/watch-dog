@@ -60,3 +60,15 @@
   與「錯誤與限制」段（400/409/secret 遺失/20 條 per tick）；§5b 補 retry 重用時間戳提醒；
   §5c 開頭改為「直接註冊 vs 1 分鐘自節流」決策規則，消除與 §5a 的互斥指示。§6 原文已
   載明接入由操作者完成，未改。驗證：`npm run test:guards` 全綠（D16/D36/D37 過）。
+
+### WD-05 [P2] 待處理 2026-12-26 —— ADMIN 憑證域 A／域 B 漂移（12-18 輪替未同步本地與封存）
+
+- **實案**：2026-12-18 ADMIN_ACCOUNT/ADMIN_PASSWORD 輪替（392927f）只更新了域 B
+  （`wrangler secret put`）與 SECRETS.md 文字記錄；本機 `.env`/`.dev.vars` 自 12-13 seal
+  後未變（`seal.sh --check` seal-sync OK＋逐檔 hash 比對證實）——域 A `env.7z` 仍是
+  **輪替前**的舊值。本地 dev 自洽不受影響，但 fresh-clone 從域 A 重建會還原舊密碼，
+  違反「域 A＝可重建真源」語意（10-SECRETS-CONTRACT）。
+- **修法**（操作者親做，涉及明文值）：把 12-18 新值對（密碼管理器）寫入 `.env` 與
+  `.dev.vars` → `bash secrets-archive/seal.sh` → commit＋push。
+- **驗收**：重跑 `seal.sh --check` OK；從域 A restore 後的 `.dev.vars` ADMIN 對與
+  prod wrangler 一致（操作者以 Basic Auth 實測 `/admin`）。
