@@ -9,7 +9,7 @@
 import { Hono } from 'hono';
 import type { AppBindings, Check, ConfigPayload, Project, PulsePayload } from '../types';
 import { extractProjectToken, authenticateProject, timingSafeEqual } from '../lib/auth';
-import { clampInt, isValidCheckName, isValidProjectId } from '../lib/validate';
+import { clampRange, isValidCheckName, isValidProjectId } from '../lib/validate';
 import { processCheckResult } from '../services/logic';
 import { setMaintenance } from '../services/maintenance';
 import { getTodayCfUsage, METRICS, quotaFor } from '../services/cfUsage';
@@ -118,10 +118,15 @@ api.put('/api/config', async (c) => {
 
       // Clamp numerics so nonsense values (interval=0, negative grace,
       // strings) cannot silently break the dead-man's-switch math.
-      const interval = clampInt(rawInterval, 10, 300);
-      const grace = clampInt(rawGrace, 0, 60);
-      const threshold = clampInt(rawThreshold, 1, 1);
-      const cooldown = clampInt(rawCooldown, 0, 900);
+      // clampRange (not clampInt) — clampInt's 3rd arg is a fallback for
+      // non-numeric input, NOT an upper bound. Using clampInt here silently
+      // stored out-of-range values (the same bug class 588eb79 fixed for
+      // schedules, 2026-12-27). Long heartbeat intervals are supported:
+      // interval up to 7 days (mirrors the scheduler hub's 10080-minute cap).
+      const interval = clampRange(rawInterval, 10, 604800, 300);
+      const grace = clampRange(rawGrace, 0, 3600, 60);
+      const threshold = clampRange(rawThreshold, 1, 1, 1);
+      const cooldown = clampRange(rawCooldown, 0, 900, 900);
 
       // Optional monitor toggle (WD-02): 0/1 updates it; absent keeps the
       // stored value. Two static statements instead of a dynamic column

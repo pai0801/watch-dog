@@ -6,7 +6,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { html, raw } from 'hono/html';
 import type { AppBindings, Check, Project, Schedule } from '../types';
 import { adminAuth } from '../middleware/adminAuth';
-import { escapeLikePattern, isValidAccountId, isValidProjectId } from '../lib/validate';
+import { clampRange, escapeLikePattern, isValidAccountId, isValidProjectId } from '../lib/validate';
 import { getAllSettings, updateEmailSettings, updateSlackSettings, updateSetting } from '../services/settings';
 import { sendEmailAlert, sendSlackAlert, type AlertLevel } from '../services/alert';
 import { setMaintenance } from '../services/maintenance';
@@ -528,19 +528,19 @@ admin.get('/admin/checks/:checkId/edit', async (c) => {
       </label>
       <label>
         Interval (seconds)
-        <input type="number" name="interval" value="${check.interval}" min="10" ${check.type === 'event' ? 'disabled' : ''} />
+        <input type="number" name="interval" value="${check.interval}" min="10" max="604800" ${check.type === 'event' ? 'disabled' : ''} />
       </label>
       <label>
         Grace Period (seconds)
-        <input type="number" name="grace" value="${check.grace}" min="0" />
+        <input type="number" name="grace" value="${check.grace}" min="0" max="3600" />
       </label>
       <label>
         Threshold (consecutive failures)
-        <input type="number" name="threshold" value="${check.threshold}" min="1" />
+        <input type="number" name="threshold" value="${check.threshold}" min="1" max="1" readonly />
       </label>
       <label>
         Cooldown (seconds between alerts)
-        <input type="number" name="cooldown" value="${check.cooldown}" min="0" />
+        <input type="number" name="cooldown" value="${check.cooldown}" min="0" max="900" />
       </label>
       <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
         <button type="submit" class="primary">Save</button>
@@ -583,11 +583,13 @@ admin.post('/admin/checks/:checkId', rejectJsonBody, async (c) => {
       cooldown,
     } = body;
 
-    // Parse and validate numeric inputs - use defaults if parsing fails
-    const parsedInterval = interval ? Math.max(10, parseInt(interval as string, 10) || 300) : 300;
-    const parsedGrace = grace ? Math.max(0, parseInt(grace as string, 10) || 60) : 60;
-    const parsedThreshold = threshold ? Math.max(1, parseInt(threshold as string, 10) || 1) : 1;
-    const parsedCooldown = cooldown ? Math.max(0, parseInt(cooldown as string, 10) || 900) : 900;
+    // Parse and validate numeric inputs — clampRange (min+max), never
+    // clampInt (its 3rd arg is only a non-numeric fallback). Empty/invalid
+    // form fields fall back to the documented defaults.
+    const parsedInterval = clampRange(interval || undefined, 10, 604800, 300);
+    const parsedGrace = clampRange(grace || undefined, 0, 3600, 60);
+    const parsedThreshold = clampRange(threshold || undefined, 1, 1, 1);
+    const parsedCooldown = clampRange(cooldown || undefined, 0, 900, 900);
 
     // Validate type
     const validType = type === 'heartbeat' || type === 'event' ? type : 'heartbeat';

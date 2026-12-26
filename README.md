@@ -45,9 +45,9 @@ curl -X PUT "https://watch-dog.helperp.workers.dev/api/config" \
 | 參數 | 說明 | 預設 | 實際接受範圍 |
 |---|---|---|---|
 | `type` | `heartbeat`（定期心跳，會判死）或 `event`（只在回報 error 時警報，不判死） | — | 二選一，其他值靜默跳過 |
-| `interval` | 心跳間隔（秒） | 300 | **clamp 10–300**——送 3600 會被拉回 300，等於每 5 分鐘判一次死（不是每小時） |
-| `grace` | 寬限期（秒） | 60 | clamp 0–60 |
-| `threshold` | 連續失敗幾次才警報 | 1 | 固定 1（任何值等效） |
+| `interval` | 心跳間隔（秒） | 300 | **clamp 10–604800（7 天）**——長週期任務（如 10 分鐘 cron）可設 600，判死門檻 = `interval + grace` |
+| `grace` | 寬限期（秒） | 60 | clamp 0–3600 |
+| `threshold` | 連續失敗幾次才警報 | 1 | 固定 1（clamp 1–1） |
 | `cooldown` | 同一 check 兩次警報最小間隔（秒） | 900 | clamp 0–900（0 = 用全局靜默期） |
 | `monitor` | 0 = 照收 pulse 但不警報 | 1 | 0 或 1，省略 = 保留現值 |
 

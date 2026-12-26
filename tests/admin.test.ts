@@ -9,6 +9,7 @@ import { network } from './network';
 import { resetResourceCaches } from '../src/services/cfResources';
 import {
   DB,
+  getCheck,
   getCfAccount,
   getProject,
   getSetting,
@@ -172,6 +173,21 @@ describe('admin project/check management', () => {
     expect(res.status).toBe(200);
     expect(await DB.prepare('SELECT * FROM checks WHERE id = ?').bind('svc:health').first()).toBeNull();
     expect(await getProject('svc')).not.toBeNull(); // project survives
+  });
+
+  it('POST /admin/checks/:id clamps bounds (long interval kept, threshold pinned)', async () => {
+    const res = await SELF.fetch('http://localhost/admin/checks/svc:health', {
+      method: 'POST',
+      headers: { Authorization: basic(ADMIN_PASSWORD), ...XHR, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'display_name=Health&type=heartbeat&interval=600&grace=99999&threshold=3&cooldown=99999',
+    });
+    expect(res.status).toBe(200); // redirect followed back to /admin
+
+    const row = await getCheck('svc:health');
+    expect(row?.interval).toBe(600); // long interval preserved verbatim
+    expect(row?.grace).toBe(3600); // maximised, not unbounded
+    expect(row?.threshold).toBe(1); // fixed 1–1
+    expect(row?.cooldown).toBe(900); // maximised, not unbounded
   });
 
   it('POST /admin/projects/:id/maintenance mutes and unmutes', async () => {

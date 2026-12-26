@@ -87,7 +87,7 @@ describe('PUT /api/config', () => {
 
     const check = await getCheck('new-service:health');
     expect(check?.interval).toBe(60);
-    expect(check?.threshold).toBe(2);
+    expect(check?.threshold).toBe(1); // threshold is clamped 1–1 (fixed at 1)
 
     // invalid check configs were skipped
     expect(await getCheck('new-service:bad-type')).toBeNull();
@@ -159,6 +159,35 @@ describe('PUT /api/config', () => {
     expect(check?.grace).toBe(0); // min grace
     expect(check?.threshold).toBe(1); // min threshold
     expect(check?.cooldown).toBe(900); // non-numeric → default
+  });
+
+  it('clamps upper bounds and preserves long heartbeat intervals (clampRange fix)', async () => {
+    await seedProject({ id: 'bound-test', token: TOKEN });
+    const res = await put(
+      '/api/config',
+      {
+        project_id: 'bound-test',
+        display_name: 'Bound Test',
+        checks: [
+          // A 10-minute heartbeat (e.g. a 10-min cron job) must be stored
+          // verbatim — not pulled back to 300s, which would fire DEAD every cycle.
+          { name: 'ten-min', type: 'heartbeat', interval: 600, grace: 60, threshold: 3, cooldown: 99999 },
+          { name: 'huge', type: 'heartbeat', interval: 99999999, grace: 99999999 },
+        ],
+      },
+      { Authorization: `Bearer ${TOKEN}` }
+    );
+    expect(res.status).toBe(200);
+
+    const tenMin = await getCheck('bound-test:ten-min');
+    expect(tenMin?.interval).toBe(600);
+    expect(tenMin?.grace).toBe(60);
+    expect(tenMin?.threshold).toBe(1); // fixed at 1 even when 3 is sent
+    expect(tenMin?.cooldown).toBe(900); // upper-bounded
+
+    const huge = await getCheck('bound-test:huge');
+    expect(huge?.interval).toBe(604800); // max 7 days (mirrors scheduler hub)
+    expect(huge?.grace).toBe(3600);
   });
 });
 

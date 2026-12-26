@@ -5,6 +5,14 @@
 
 ## Entries
 
+### [2026-12-27] heartbeat config clamp 真修——clampInt 誤用（上界沒夾）改 clampRange＋支援 7 天長週期心跳
+
+**目標**：law-edge 等專案以 10 分鐘 cron 監控、想用 heartbeat dead-man's-switch 時踩到文件與程式不一致：README/docs 宣稱 `interval` clamp 10–300 秒，實際 `clampInt(..., 10, 300)` 的上界從未生效（第三參數是 fallback）。user-story：作為受監服務維護者，我要能照文件用 heartbeat 監控 10 分鐘以上的週期（例如每 10 分鐘一次的 cron），且超界值行為與文件一致。acceptance criteria：①interval=600 存 600（判死門檻 660s），不再取決於偶然 bug；②超界 interval/grace/cooldown 真被夾到 604800 / 3600 / 900，threshold 任何值皆存 1；③`PUT /api/config` 與 admin 編輯頁兩條寫入路徑行為一致；④README/docs/api.md/client-guide.md/usage.md 四份 clamp 表與程式一致。
+**原因**：`src/routes/api.ts:121-124` 用 `clampInt(value, min, fallback)` 並把上界填在 fallback 位置——實作是 `Math.max(min, n)` 沒有 max，故此路徑上界從未生效（同 588eb79 已在 schedules 修過的 bug 類；該修未掃到 config 路徑）。文件因此長期說謊（docs 說 threshold 固定 1，實際可存 3）。更危險的是：任何「照文件修 code」的 next sweep 都會把 600 拉回 300 → 長週期 heartbeat 每輪誤報 DEAD。
+**預期結果**：`api.ts` 與 `admin.ts` 皆改用 `clampRange`：interval 10–604800（對齊 scheduler hub 10080 分鐘上限）、grace 0–3600、threshold 1–1（真的固定）、cooldown 0–900；admin 表單同步 max/readonly 屬性；四份文件 clamp 表校正。
+**範圍**：`src/routes/api.ts`、`src/routes/admin.ts`、`tests/api.test.ts`（+1 上界/長週期測試＋既有 threshold 斷言對齊）、`tests/admin.test.ts`（+1 admin 編輯 clamp 測試）、`README.md`、`docs/api.md`、`docs/client-guide.md`、`docs/usage.md`、`CHANGELOG.md`、本檔。
+**驗證**：`make ci` 全綠（tsc ✓ / ESLint ✓ / app pool **278/278** ✓ / guards 35/35 ✓ / §L ✓ / §M 僅既有 legacy warns / ship-check ✓）；新測試：api 上界 clamp（600 存 600、超界夾 604800/3600、threshold 3→1、cooldown 超界→900）＋admin 編輯 clamp 一條。
+
 ### [2026-11-06] 07-ALL-IN-ONE 全量收斂——SEC 兩 High 修補＋框架 D16-D37 guard 接線＋documentation 核心集建檔
 
 **目標**：07-ALL-IN-ONE orchestrator 全量 cycle（FRAMEWORK-SYNC→Phase A-F）。Phase A 掃描（doc-accuracy/sec-review opus/DEP-HEALTH/PRUNE）揭兩項 High：admin Basic Auth 面 0 層限流（H-1）＋security headers 0/4（H-2）；一項 P0 依賴通告（hono direct HIGH×2）。另：框架已擴至 D39 但本地 guard 停在 D21/D39/D5——registry 宣稱與實作差距（phantom enforcement 風險）。user-story：作為單操作者，我要 admin 面與公開回應具備基準防線，且文檔/guard 集反映框架現況。acceptance criteria：①20 次失敗後 21st 請求（含正確憑證）429 且他 IP 不受影響；②GET / 與 /api/status 回應含 XFO DENY/nosniff/Referrer-Policy/HSTS；③npm audit --omit=dev 歸零；④D16/D17/D26-D37 guards 存在且非 vacuous；⑤/documentation/ 核心 5＋deployment 就位。

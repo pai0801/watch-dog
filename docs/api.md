@@ -117,8 +117,8 @@ Content-Type: application/json
 | name | string | - | `[a-z0-9-]` style, validated | Check name (unique within project) |
 | display_name | string | - | - | Display name |
 | type | string | - | `heartbeat` \| `event` | Others are skipped |
-| interval | number | 300 | clamped 10–300 | Pulse interval (seconds), heartbeat only |
-| grace | number | 60 | clamped 0–60 | Grace period (seconds) |
+| interval | number | 300 | clamped 10–604800 (max 7 days) | Pulse interval (seconds), heartbeat only |
+| grace | number | 60 | clamped 0–3600 | Grace period (seconds) |
 | threshold | number | 1 | clamped 1–1 (fixed at 1) | Failures before alert |
 | cooldown | number | 900 | clamped 0–900 | Alert cooldown (seconds); 0 = use global silence |
 | monitor | 0 \| 1 | 1 | 0 or 1 | 0 = accept pulses but never alert; omit to keep the stored value |

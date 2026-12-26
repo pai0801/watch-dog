@@ -97,8 +97,8 @@ Token 交接給客戶端專案時走該專案的 secrets 管理管道（如各 r
 | 參數 | 說明 | 預設 | 實際範圍 |
 |------|------|------|---------|
 | **Type** | `heartbeat` = 定期心跳（會判死）；`event` = 只在 error 回報時警報 | — | 二選一 |
-| **Interval** | 心跳間隔（秒） | 300 | clamp 10–300 |
-| **Grace** | 寬限期（秒），超過 interval+grace 無 pulse 才判死 | 60 | clamp 0–60 |
+| **Interval** | 心跳間隔（秒） | 300 | clamp 10–604800（最長 7 天） |
+| **Grace** | 寬限期（秒），超過 interval+grace 無 pulse 才判死 | 60 | clamp 0–3600 |
 | **Threshold** | 連續失敗次數門檻 | 1 | **固定 1**（clamp 1–1） |
 | **Cooldown** | 同 check 警報冷卻（秒）；>0 覆蓋全局靜默期 | 900 | clamp 0–900 |
 | **Monitor** | 勾選 = 監控 | 1 | — |

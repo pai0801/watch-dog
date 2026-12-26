@@ -3,6 +3,12 @@
 > 格式：New / Improved / Fixed / Breaking 以**使用者利益**開頭（D32）；每條 Fixed 攜帶 `(locked: D##)` 或 `(human: 理由)` tag（D17）。
 > 歷史（2026-11-06 前）無 CHANGELOG——重大 user-facing 變更以下方「未分段歷史」段回填索引，細節以 git log 為準。
 
+## 2026-12-27 — heartbeat clamp 契約修正（上界真的生效）＋支援長週期心跳
+
+### Fixed
+
+- **10 分鐘以上的 heartbeat 從此是正式支援的合約，不再靠未修的 bug——`interval` 上限拉正為 7 天（604800 秒），超界值照文件夾回界內**——`PUT /api/config` 與 admin 編輯頁的 `interval/grace/threshold/cooldown` 全改走 `clampRange`：interval 10–604800、grace 0–3600、threshold 固定 1、cooldown 0–900；補平 `clampInt` 誤把上界當 fallback 的漏網（588eb79 修 schedules 時未掃到的 `/api/config` 路徑），README/docs 四份 clamp 表同步。(human: 操作者指示修齊界線＋讓 law-edge 等長週期專案可配 heartbeat)
+
 ## 2026-11-06 — 07-ALL-IN-ONE 全量收斂輪
 
 ### FRAMEWORK-SYNC（§1.5 對帳記錄）
