@@ -40,3 +40,23 @@
 - **修法建議**：`content-type: application/json` 時要嘛解析 JSON、要嘛 415 fail-loud——
   「成功回應 + 靜默空值」是最壞組合（文件面的 curl 範例也應標明 form 格式與
   `X-Requested-With: XMLHttpRequest` 必帶——本輪實測 403→補 header 才過）。
+
+### WD-04 [P2] ✅ 修畢 2026-12-26（F1–F6 全數落地；F1 採審查檔替代方案「鮮明標註」而非搬移 §4；F6 agent 指示塊連結查證後 §1 原已有、無需重複）—— README 客戶端接入資訊充分性審查（6 項缺口）
+
+- **實案**：審查 `README.md`「客戶端接入」是否足以讓 client 單檔自助接入；結論為
+  happy path 夠用，但 §1「這一段就是全部」不成立。完整判斷、證據（行號／對照
+  `docs/client-guide.md`、`docs/api.md`、程式碼）與驗收條件見
+  [`docs/readme-client-onboarding-review.md`](readme-client-onboarding-review.md)。
+- **修法建議**（依優先序）：F1 把 §4 操作者 runbook 移出 Client Onboarding；F2 補
+  §2 check 參數 clamp 與 `checks_replace` 漏列即刪警告；F4+F3 整理 §5（1 分鐘自節流
+  vs 直接設 interval 的判斷規則、PUT/DELETE 範例、secret 遺失與 20 條/tick 限制）；
+  F5+F6 補 error pulse 與零星語意。
+- **驗收**：Client Onboarding 內每個可執行指令都只需 client token 即可跑通；只看 README
+  能正確設 check／排程間隔並安全使用 `checks_replace`。
+- **處置（2026-12-26）**：README §1 引導語改為「§1–§3 即全部」＋ 補 `WATCHDOG_PROJECT`=
+  `project_id` 一致性提醒；§4 標題改「僅操作者——client 可略過」（未搬移段落，避免 runbook
+  在 usage.md 重複一份）；§2 補參數表（clamp 值＝src/routes/api.ts 實測）＋
+  `checks_replace` 漏列即刪警告；§3 補 `status:"error"` 主動上報；§5a 補 PUT/DELETE curl
+  與「錯誤與限制」段（400/409/secret 遺失/20 條 per tick）；§5b 補 retry 重用時間戳提醒；
+  §5c 開頭改為「直接註冊 vs 1 分鐘自節流」決策規則，消除與 §5a 的互斥指示。§6 原文已
+  載明接入由操作者完成，未改。驗證：`npm run test:guards` 全綠（D16/D36/D37 過）。

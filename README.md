@@ -16,7 +16,7 @@ A serverless, passive monitoring system ("Dead Man's Switch") for distributed mi
 
 ## 客戶端接入（Client Onboarding）
 
-> 你是要被監控的服務？這一段就是全部。完整版（Python/Node 範例、可貼進你 repo 的 agent 指示塊）：[docs/client-guide.md](docs/client-guide.md)。
+> 你是要被監控的服務？**§1–§3 就是接入的全部**（token → 定義 checks → 發 pulse）。§4 是操作者段落（client 可略過），§5–§6 是可選加值。完整契約（Python/Node 範例、可貼進你 repo 的 agent 指示塊）：[docs/client-guide.md](docs/client-guide.md)。
 
 ### 1. 取得 token
 
@@ -29,6 +29,7 @@ WATCHDOG_TOKEN=<操作者交付>        # 你的專案身分，[NEVER] commit �
 ```
 
 > 註冊不開放自助：`PUT /api/config` 對未知 project 回 404——project 由操作者建立（防陌生人建 check 打警報進 Slack）。
+> `WATCHDOG_PROJECT` 的值必須與你之後每個 API payload 裡的 `project_id` 一致（token 與 project 不符 → 403）。
 
 ### 2. 定義 checks（首次設定，之後隨時可改）
 
@@ -38,6 +39,20 @@ curl -X PUT "https://watch-dog.helperp.workers.dev/api/config" \
   -H "Content-Type: application/json" \
   -d '{"project_id":"my-service","display_name":"我的服務","checks":[{"name":"main","type":"heartbeat","interval":300,"grace":60}]}'
 ```
+
+參數速覽（完整「誠實版」見 [docs/client-guide.md](docs/client-guide.md)）：
+
+| 參數 | 說明 | 預設 | 實際接受範圍 |
+|---|---|---|---|
+| `type` | `heartbeat`（定期心跳，會判死）或 `event`（只在回報 error 時警報，不判死） | — | 二選一，其他值靜默跳過 |
+| `interval` | 心跳間隔（秒） | 300 | **clamp 10–300**——送 3600 會被拉回 300，等於每 5 分鐘判一次死（不是每小時） |
+| `grace` | 寬限期（秒） | 60 | clamp 0–60 |
+| `threshold` | 連續失敗幾次才警報 | 1 | 固定 1（任何值等效） |
+| `cooldown` | 同一 check 兩次警報最小間隔（秒） | 900 | clamp 0–900（0 = 用全局靜默期） |
+| `monitor` | 0 = 照收 pulse 但不警報 | 1 | 0 或 1，省略 = 保留現值 |
+
+> ⚠️ **`checks_replace: true` 漏列即刪**：payload 加此頂層旗標 = 整組取代——未列出的既有 check（含其 logs）會被刪除（回應 `checks_deleted` 會計數）。預設不加旗標 = 純 upsert，未列出的保留。
+> ⚠️ pulse 打在**未註冊**的 `check_name` 會 404——先 config 再 pulse；無效 check 條目會被靜默跳過，以回應的 `checks_registered` 為準。
 
 ### 3. 每輪工作完成時發 pulse（就這一行）
 
@@ -50,9 +65,11 @@ curl -X POST "https://watch-dog.helperp.workers.dev/api/pulse" \
 
 **規則一句話**：`interval + grace` 秒沒收到 pulse → 判 DEAD → Slack critical；恢復發 pulse → recovery 通知。pulse 打在「工作完成點」——進程卡死也抓得到（不只是進程死亡）。
 
+工作失敗也能主動上報（不判死）：`{"check_name":"main","status":"error","message":"原因"}` → Slack warning 頻道；分級指引與掛號 API（`/api/issues/report`）見 `docs/client-guide.md`。
+
 驗證（公開免認證）：`curl -s https://watch-dog.helperp.workers.dev/api/status/my-service | jq`
 
-### 4. （操作者可選）Email 警報啟用——經 email-king gateway 雙通道
+### 4. （僅操作者——client 可略過）Email 警報啟用——經 email-king gateway 雙通道
 
 > 2026-09-05 全程實測通過的 runbook。原則見 email-king README「跨服務憑證交接」
 > （持有 VPS SSH 或 watch-dog admin 的 session 即可執行,不必 Peter 本人;
@@ -101,8 +118,15 @@ curl -X POST https://watch-dog.helperp.workers.dev/api/schedules \
   -H "Authorization: Bearer $WATCHDOG_TOKEN" -H "Content-Type: application/json" \
   -d '{"project_id":"my-service","name":"hourly-job","callback_url":"https://my-service.example.com/hooks/tick","interval_minutes":60,"retry_count":1,"alert_after_failures":3}'
 
-# 列出 / 修改 / 刪除（?project_id= 一律必帶；改 interval 不重算下次觸發時間，下週期生效）
+# 列出（不含 secret）
 curl -H "Authorization: Bearer $WATCHDOG_TOKEN" "https://watch-dog.helperp.workers.dev/api/schedules?project_id=my-service"
+
+# 修改（改 interval 不重算下次觸發時間，下週期生效）／暫停／恢復／刪除——?project_id= 一律必帶
+curl -X PUT "https://watch-dog.helperp.workers.dev/api/schedules/7?project_id=my-service" \
+  -H "Authorization: Bearer $WATCHDOG_TOKEN" -H "Content-Type: application/json" \
+  -d '{"interval_minutes":120,"paused":1}'
+curl -X DELETE "https://watch-dog.helperp.workers.dev/api/schedules/7?project_id=my-service" \
+  -H "Authorization: Bearer $WATCHDOG_TOKEN"
 ```
 
 | 參數 | 說明 |
@@ -111,6 +135,8 @@ curl -H "Authorization: Bearer $WATCHDOG_TOKEN" "https://watch-dog.helperp.worke
 | `retry_count` | 0（預設）或 1——失敗當場補一次（註冊方自選，hub 不替你決定） |
 | `alert_after_failures` | 預設 0=off；設 N = 連敗跨越 N 時操作者收 Slack warning |
 | `paused` | 你自己的維護窗（PUT `{"paused":1}`），回復自助 |
+
+> **錯誤與限制**：數值參數非數字 → 400（fail-loud）；同名 schedule → 409；`callback_url` 非 https → 400。**secret 只在建立回應出現一次**，任何端點都不再回傳——遺失只能刪掉重註冊（新 secret）。每個 1 分鐘 tick 最多觸發 20 條 due schedule（CF subrequest 預算；超出的不會丟失，按最逾期優先下個 tick 補）。完整錯誤碼見 `docs/api.md`。
 
 #### 5b. 接收——watch-dog 會 POST 什麼到你家
 
@@ -138,11 +164,11 @@ async function verifySchedule(request, secret) {
 }
 ```
 
+> 新鮮度窗口建議 ≥ 60 秒、別縮太緊：`retry_count: 1` 的當場重試**重用同一個簽名時間戳**，窗口太緊會誤拒自己的重試。
+
 #### 5c. 高精度機制——註冊 1 分鐘觸發，自行 10 分鐘執行
 
-這是 dumb ticker 的標準用法：**要「每 10 分鐘跑一次」時，不要註冊
-`interval_minutes: 10`，而是註冊 `interval_minutes: 1`，你的 handler 自己記
-last-run 時間、距離上次滿 600 秒才真正執行事件。**
+**什麼時候直接註冊間隔、什麼時候用本機制？** CF cron tick 有秒～分鐘級延遲、偶爾漏一拍。任務能容忍「漏一拍 = 整段順延一個 interval」（≥30 分鐘的報表、每日清理等粗粒度任務通常可以）→ 直接註冊對應 `interval_minutes` 即可；不能容忍（分鐘級精度、怕 drift 累積、或多種週期共用一條 tick）→ 用本機制：註冊 `interval_minutes: 1`，你的 handler 自己記 last-run 時間、距離上次滿 600 秒才真正執行事件。
 
 ```bash
 curl -X POST https://watch-dog.helperp.workers.dev/api/schedules \
