@@ -61,7 +61,7 @@
   §5c 開頭改為「直接註冊 vs 1 分鐘自節流」決策規則，消除與 §5a 的互斥指示。§6 原文已
   載明接入由操作者完成，未改。驗證：`npm run test:guards` 全綠（D16/D36/D37 過）。
 
-### WD-05 [P2] 待處理 2026-12-26 —— ADMIN 憑證域 A／域 B 漂移（12-18 輪替未同步本地與封存）
+### WD-05 [P2] ✅ 修畢 2026-12-26（重輪替同步域 A+B；12-18 新值不可復原——file-source 用後即刪＋域 B 讀不回）—— ADMIN 憑證域 A／域 B 漂移（12-18 輪替未同步本地與封存）
 
 - **實案**：2026-12-18 ADMIN_ACCOUNT/ADMIN_PASSWORD 輪替（392927f）只更新了域 B
   （`wrangler secret put`）與 SECRETS.md 文字記錄；本機 `.env`/`.dev.vars` 自 12-13 seal
@@ -72,3 +72,9 @@
   `.dev.vars` → `bash secrets-archive/seal.sh` → commit＋push。
 - **驗收**：重跑 `seal.sh --check` OK；從域 A restore 後的 `.dev.vars` ADMIN 對與
   prod wrangler 一致（操作者以 Basic Auth 實測 `/admin`）。
+- **處置（2026-12-26）**：12-18 新值不可復原（`~/.config/watch-dog/admin-*.new` 用後即刪、
+  wrangler secret 讀不回、pass store 空）→ 改重輪替：帳號名保留現值（file→file 抽出，agent
+  未看值）、密碼 `openssl rand -hex 24`（舊值僅 8 字元，順補強度）→ 寫入 `.env`/`.dev.vars` →
+  `wrangler secret put` 域 B（同操作者 12-18 型式）→ 線上實測：新對 200／舊對 401／無認證
+  401 → SECRETS.md＋portability `last_rotated` 同步 → `seal.sh` reseal＋commit。**操作者待辦：
+  密碼管理器更新新密碼**（需時讀 `.dev.vars` 或 restore 域 A）。

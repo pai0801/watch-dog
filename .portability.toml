@@ -43,7 +43,7 @@ env = "all"
 authority = "B"   # 雲端 wrangler secret put；本機 .env/.dev.vars（secrets-archive 備份）
 provenance = "操作者自訂 admin Basic-Auth 帳號（2026-09-05 從單一 ADMIN_TOKEN 改為帳密成對）"
 shared_across = []
-last_rotated = "2026-09-05（首次設定，值來自操作者 .env）"
+last_rotated = "2026-12-26（重輪替修 WD-05 域 A/B 漂移；帳號名保留，agent file→file 未經手明文）"
 owner = "@peter"
 
 [[secrets.meta]]
@@ -52,7 +52,7 @@ env = "all"
 authority = "B"
 provenance = "操作者自產 admin Basic-Auth 密碼（2026-09-05 從單一 ADMIN_TOKEN 改為帳密成對）"
 shared_across = []
-last_rotated = "2026-09-05（首次設定，值來自操作者 .env）"
+last_rotated = "2026-12-26（重輪替修 WD-05 域 A/B 漂移；openssl rand -hex 24，agent file→file 未經手明文）"
 owner = "@peter"
 
 [[secrets.meta]]
