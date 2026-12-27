@@ -78,3 +78,40 @@
   `wrangler secret put` 域 B（同操作者 12-18 型式）→ 線上實測：新對 200／舊對 401／無認證
   401 → SECRETS.md＋portability `last_rotated` 同步 → `seal.sh` reseal＋commit。**操作者待辦：
   密碼管理器更新新密碼**（需時讀 `.dev.vars` 或 restore 域 A）。
+
+## 2026-12-27 email-king 寄信用量可視化（SES）
+
+### WD-06 [P2] ⏳ 待排程（操作者 2026-12-27 指示先記錄、之後再安排）—— watch-dog 儀表板顯示 AWS SES 寄信用量
+
+- **需求**：email-king 寄信已串 Microsoft 365 與 AWS SES（email-king 的 `ses.py`，EMAILKIN-058）。
+  想在 watch-dog 儀表板看到 SES 的 24h 寄送配額用量（同 CF 用量 tab 的形態）。
+- **可行性已實測（2026-12-27，用 email-king `.env` 的 `ses-api-sender` key，region `ap-southeast-2`，未印明文）**：
+  - `sesv2 GetAccount`（`GET /v2/email/account`）→ `SendQuota`：`Max24HourSend` 50,000、
+    `MaxSendRate` 14 封/秒、`SentLast24Hours` 139（0.28%）；`SendingEnabled=true`、
+    `EnforcementStatus=HEALTHY`、`ProductionAccessEnabled=true`、plan ESSENTIALS。**現有 key 就通，不需改 IAM**。
+  - `ses GetSendStatistics`（v1，14 天、15 分鐘粒度）：DeliveryAttempts/Bounces/Complaints/Rejects
+    （實測近 7 天 1,959 封／15 bounce／0 complaint）。
+  - `sesv2 ListSuppressedDestinations`：抑制名單 39 筆（全 BOUNCE）。
+  - **不通**：`cloudwatch GetMetricStatistics` → `AccessDenied`（現有 IAM policy 未給）。
+    要更長歷史/完整退信率視圖才需加 `cloudwatch:GetMetricStatistics`；目前三支已夠。
+  - Microsoft 365 Graph API 無對等配額用量端點（要 Exchange Message Trace/Admin Reports），本項先只做 SES。
+- **做法（mirror `src/services/cfUsage.ts`，最小增量）**：
+  1. `src/db.sql` 新增 `ses_accounts`（account_id/label/region/access_key_id/secret_access_key/
+     enabled/last_ok_at/last_error/created_at）＋ `ses_usage_state`（每帳號一列快照：
+     sent_last_24h、max_24h_send、max_send_rate、sending_enabled、production_access、
+     enforcement_status、suppressed_count、updated_at）。
+  2. 新 service `sesUsage.ts`（射影 `src/services/cfUsage.ts` 同層）：純 TS 實作 AWS SigV4（Web Crypto HMAC-SHA256，已用 Node 原型
+     離線驗證成功；`content-type: application/json` 必須進 signed headers）＋ fetch `GetAccount`
+     ＋ `pollSesUsage()`（自帶 try/catch 隔離，失敗只記 `last_error`，絕不碰 fail-dead 路徑）。
+  3. `src/cron.ts`：接在 CF 用量輪詢後，共用 30 分鐘 gate，獨立 try/catch／
+     `reportEngineError` fingerprint。
+  4. `/admin` 新增「SES 用量」tab：新增/編輯（遮罩、空欄=保留）/啟停/刪除/立即輪詢——照
+     `cf_accounts` 同套；憑證存 D1（非 Worker secret，操作者經表單自貼，agent 不經手明文）。
+  5. 首頁新增「SES 用量」tab：卡片顯示 24h 用量／配額進度條、MaxSendRate、SendingEnabled、
+     EnforcementStatus、抑制數、最後輪詢時間；公開頁不帶憑證與 account id。
+  6. 測試（SigV4 簽章決定性、fixture 解析、poller 狀態/失敗隔離、dashboard 渲染）＋
+     `SECRETS.md` 補一列（D1-stored，照 `cf_accounts.api_token` 先例）＋文件 cite＋`make ci`。
+- **待決**：SES 配額是 24h 滾動（非 UTC 日重設）且目前用量 0.28% → 建議第一版只顯示不發
+  60/80% 閾值警報（最多 `SendingEnabled=false`／`EnforcementStatus != HEALTHY` 一條）。
+- **驗收**：/admin 貼上 SES 憑證後按輪詢 → 首頁 SES tab 出現正確用量；e2e 測試＋`make ci` 全綠。
+  部署＝remote D1 套 `db.sql` → deploy；不需新增 Worker secret。
