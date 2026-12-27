@@ -65,6 +65,8 @@ curl -X POST "https://watch-dog.helperp.workers.dev/api/pulse" \
 
 **規則一句話**：`interval + grace` 秒沒收到 pulse → 判 DEAD → Slack critical；恢復發 pulse → recovery 通知。pulse 打在「工作完成點」——進程卡死也抓得到（不只是進程死亡）。
 
+> 新註冊的 heartbeat check 以註冊當下時間初始化 `last_seen`：第一個判死窗口從註冊起算（`interval + grace`），不會在首個 pulse 前被抓去判 DEAD。更新既有 check 不會重設 `last_seen`，避免設定刷新掩蓋真的失聯。
+
 工作失敗也能主動上報（不判死）：`{"check_name":"main","status":"error","message":"原因"}` → Slack warning 頻道；分級指引與掛號 API（`/api/issues/report`）見 `docs/client-guide.md`。
 
 驗證（公開免認證）：`curl -s https://watch-dog.helperp.workers.dev/api/status/my-service | jq`

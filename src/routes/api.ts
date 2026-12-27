@@ -90,6 +90,7 @@ api.put('/api/config', async (c) => {
     // Upsert checks
     let registered = 0;
     const registeredNames: string[] = [];
+    const now = Math.floor(Date.now() / 1000);
     for (const checkConfig of checks) {
       const {
         name,
@@ -134,6 +135,13 @@ api.put('/api/config', async (c) => {
       const monitor = checkConfig.monitor === 0 || checkConfig.monitor === 1 ? checkConfig.monitor : null;
 
       const checkId = `${project_id}:${name}`;
+      // New heartbeat checks start their first deadline at registration time,
+      // not at epoch 0 — otherwise the next cron tick marks them DEAD before
+      // the client has had interval + grace to send its first pulse. Event
+      // checks remain 0 (not fail-dead; last_seen only moves on a reported
+      // event/pulse). ON CONFLICT deliberately never touches last_seen, so a
+      // config refresh cannot mask a stale/dead service.
+      const initialLastSeen = type === 'heartbeat' ? now : 0;
 
       if (monitor !== null) {
         await db
@@ -143,7 +151,7 @@ api.put('/api/config', async (c) => {
               interval, grace, threshold, cooldown, monitor,
               last_seen, status, failure_count, last_alert_at, last_message
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'ok', 0, 0, NULL)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', 0, 0, NULL)
             ON CONFLICT (id) DO UPDATE SET
               display_name = ?,
               type = ?,
@@ -164,6 +172,7 @@ api.put('/api/config', async (c) => {
             threshold,
             cooldown,
             monitor,
+            initialLastSeen,
             checkDisplayName || name,
             type,
             interval,
@@ -181,7 +190,7 @@ api.put('/api/config', async (c) => {
               interval, grace, threshold, cooldown,
               last_seen, status, failure_count, last_alert_at, last_message
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'ok', 0, 0, NULL)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', 0, 0, NULL)
             ON CONFLICT (id) DO UPDATE SET
               display_name = ?,
               type = ?,
@@ -200,6 +209,7 @@ api.put('/api/config', async (c) => {
             grace,
             threshold,
             cooldown,
+            initialLastSeen,
             checkDisplayName || name,
             type,
             interval,

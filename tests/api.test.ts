@@ -189,6 +189,52 @@ describe('PUT /api/config', () => {
     expect(huge?.interval).toBe(604800); // max 7 days (mirrors scheduler hub)
     expect(huge?.grace).toBe(3600);
   });
+
+  it('initializes a new heartbeat check last_seen to registration time (no bootstrap DEAD), event stays 0', async () => {
+    await seedProject({ id: 'fresh', token: TOKEN, display_name: 'Fresh' });
+    const before = Math.floor(Date.now() / 1000);
+    const res = await put(
+      '/api/config',
+      {
+        project_id: 'fresh',
+        display_name: 'Fresh',
+        checks: [
+          { name: 'hb', type: 'heartbeat', interval: 600, grace: 60 },
+          { name: 'hb-muted', type: 'heartbeat', interval: 600, grace: 60, monitor: 0 },
+          { name: 'ev', type: 'event' },
+        ],
+      },
+      { Authorization: `Bearer ${TOKEN}` }
+    );
+    expect(res.status).toBe(200);
+
+    const after = Math.floor(Date.now() / 1000);
+    const hb = await getCheck('fresh:hb');
+    expect(hb?.last_seen).toBeGreaterThanOrEqual(before);
+    expect(hb?.last_seen).toBeLessThanOrEqual(after);
+    const muted = await getCheck('fresh:hb-muted');
+    expect(muted?.last_seen).toBeGreaterThanOrEqual(before);
+    expect(muted?.last_seen).toBeLessThanOrEqual(after);
+    expect((await getCheck('fresh:ev'))?.last_seen).toBe(0);
+  });
+
+  it('does not reset last_seen when updating an existing heartbeat check', async () => {
+    await seedProject({ id: 'preserve', token: TOKEN, display_name: 'Preserve' });
+    const old = Math.floor(Date.now() / 1000) - 500;
+    await seedCheck('preserve', { id: 'preserve:hb', name: 'hb', last_seen: old });
+
+    const res = await put(
+      '/api/config',
+      {
+        project_id: 'preserve',
+        display_name: 'Preserve',
+        checks: [{ name: 'hb', type: 'heartbeat', interval: 600, grace: 60 }],
+      },
+      { Authorization: `Bearer ${TOKEN}` }
+    );
+    expect(res.status).toBe(200);
+    expect((await getCheck('preserve:hb'))?.last_seen).toBe(old);
+  });
 });
 
 describe('PUT /api/config — WD-02 check management (replace-set + monitor)', () => {

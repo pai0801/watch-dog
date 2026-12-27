@@ -131,6 +131,8 @@ Content-Type: application/json
 
 > Note: `threshold` is currently pinned to 1 by the server-side clamp — sending `3` behaves as `1`.
 
+> Initial `last_seen`: a newly registered heartbeat check starts at the registration timestamp, so the first DEAD can only fire after `interval + grace` — never on the next cron tick before the client's first pulse. Updating an existing check does not reset `last_seen` (a config refresh cannot mask a stale service). Event checks start at `0` and only move when an event/pulse is reported.
+
 **Response:**
 ```json
 {

@@ -3,6 +3,7 @@
 // 7-day log cleanup, and the 30-minute CF usage poll gate.
 
 import { beforeEach, describe, expect, it } from 'vitest';
+import { SELF } from 'cloudflare:test';
 import { http, HttpResponse } from 'msw';
 import worker from '../src/index';
 import { network } from './network';
@@ -86,6 +87,27 @@ describe('scheduled handler', () => {
     expect(slackBodies.length).toBe(1);
     expect(slackBodies[0]).toContain('C_CRITICAL');
     expect(slackBodies[0]).toContain('Service DEAD');
+  });
+
+  it('a heartbeat check registered via PUT /api/config is not marked DEAD before its first pulse', async () => {
+    await seedProject({ id: 'fresh-svc', token: 'fresh-token-1234567890' });
+    const res = await SELF.fetch('http://localhost/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer fresh-token-1234567890' },
+      body: JSON.stringify({
+        project_id: 'fresh-svc',
+        display_name: 'Fresh Service',
+        checks: [{ name: 'main', type: 'heartbeat', interval: 600, grace: 60 }],
+      }),
+    });
+    expect(res.status).toBe(200);
+
+    await runScheduled();
+
+    const check = await getCheck('fresh-svc:main');
+    expect(check?.status).toBe('ok');
+    expect(check?.last_seen).toBeGreaterThan(0);
+    expect(slackBodies).toHaveLength(0);
   });
 
   it('keeps the self-health check alive on every cron run', async () => {

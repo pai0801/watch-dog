@@ -5,6 +5,14 @@
 
 ## Entries
 
+### [2026-12-27] 新註冊 heartbeat check 的 last_seen 初始化——根治首個 pulse 前的 DEAD 誤報
+
+**目標**：user-story：作為受監服務維護者，我要在註冊 heartbeat check 後有完整的第一個 `interval + grace` 窗口發首次 pulse，不被註冊瞬間的 `last_seen=0` 誤判 DEAD 並發 critical 警報。acceptance criteria：①`PUT /api/config` 新建 heartbeat 時 `last_seen`＝註冊當下，event check 仍為 0；②更新既有 check 不改 `last_seen`（不掩蓋失聯）；③新註冊 heartbeat 跑一次 cron 不會變 DEAD、不發 Slack 警報；④README／docs/api.md／client-guide.md／CHANGELOG 與程式一致。
+**原因**：`PUT /api/config` 的 INSERT 把 `last_seen` 寫死為 `0`，而 cron 的 `findDeadChecks` 條件為 `last_seen + interval + grace < now`——新 check 在下一個每分鐘 cron 必被判逾期 DEAD（registration 後到首個 pulse 之間必經此窗）。law-edge 2026-12-26 上線即觸發一次過渡期 critical ＋ recovery 誤報。
+**預期結果**：INSERT 改綁 `initialLastSeen`（heartbeat＝`now`、event＝0），兩條 monitor 分支同步；既有 `ON CONFLICT DO UPDATE` 維持不碰 `last_seen`；fail-dead 語義不變（註冊後 `interval + grace` 內仍無 pulse 照樣判死）。
+**範圍**：`src/routes/api.ts`、`tests/api.test.ts`（+2：新註冊初始化／更新保留）、`tests/cron.test.ts`（+1：註冊後跑 cron 不誤判 DEAD）、`README.md`、`docs/api.md`、`docs/client-guide.md`、`CHANGELOG.md`、本檔。
+**驗證**：`make ci` 全綠（tsc ✓ / ESLint ✓ / app pool ✓ / guards ✓ / ship-check ✓）；新測試覆蓋兩條 monitor 分支與 cron 端到端不誤報。
+
 ### [2026-12-27] heartbeat config clamp 真修——clampInt 誤用（上界沒夾）改 clampRange＋支援 7 天長週期心跳
 
 **目標**：law-edge 等專案以 10 分鐘 cron 監控、想用 heartbeat dead-man's-switch 時踩到文件與程式不一致：README/docs 宣稱 `interval` clamp 10–300 秒，實際 `clampInt(..., 10, 300)` 的上界從未生效（第三參數是 fallback）。user-story：作為受監服務維護者，我要能照文件用 heartbeat 監控 10 分鐘以上的週期（例如每 10 分鐘一次的 cron），且超界值行為與文件一致。acceptance criteria：①interval=600 存 600（判死門檻 660s），不再取決於偶然 bug；②超界 interval/grace/cooldown 真被夾到 604800 / 3600 / 900，threshold 任何值皆存 1；③`PUT /api/config` 與 admin 編輯頁兩條寫入路徑行為一致；④README/docs/api.md/client-guide.md/usage.md 四份 clamp 表與程式一致。

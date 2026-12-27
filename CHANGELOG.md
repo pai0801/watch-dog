@@ -8,6 +8,7 @@
 ### Fixed
 
 - **10 分鐘以上的 heartbeat 從此是正式支援的合約，不再靠未修的 bug——`interval` 上限拉正為 7 天（604800 秒），超界值照文件夾回界內**——`PUT /api/config` 與 admin 編輯頁的 `interval/grace/threshold/cooldown` 全改走 `clampRange`：interval 10–604800、grace 0–3600、threshold 固定 1、cooldown 0–900；補平 `clampInt` 誤把上界當 fallback 的漏網（588eb79 修 schedules 時未掃到的 `/api/config` 路徑），README/docs 四份 clamp 表同步。(human: 操作者指示修齊界線＋讓 law-edge 等長週期專案可配 heartbeat)
+- **新註冊的 heartbeat check 不再在首個 pulse 前被誤判 DEAD——註冊當下以現在時間初始化 `last_seen`，第一個判死窗口從註冊起算 `interval + grace`；更新既有 check 不重設 `last_seen`（不掩蓋真的失聯）** (human: law-edge 上線過渡期 DEAD 誤報根治)
 
 ## 2026-11-06 — 07-ALL-IN-ONE 全量收斂輪
 

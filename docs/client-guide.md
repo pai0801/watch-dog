@@ -32,6 +32,8 @@ curl -X POST "https://watch-dog.helperp.workers.dev/api/pulse" \
 
 **heartbeat check 的判死規則**：`(last_seen + interval + grace) < now` 由每分鐘 cron 掃描——超過 `interval + grace` 秒沒收到 pulse 就標 DEAD 並發 critical 警報。之後恢复發 pulse 會觸發 recovery 通知。
 
+> 新註冊的 heartbeat check 以註冊時間初始化 `last_seen`，第一個判死窗口從註冊起算——不會在首個 pulse 前就被判 DEAD；更新既有 check 不重設 `last_seen`（不掩蓋失聯）。
+
 ## Token 與認證
 
 | 事項 | 說明 |
